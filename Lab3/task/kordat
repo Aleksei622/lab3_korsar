@@ -1,0 +1,152 @@
+restart = 0;
+title = 'VD.035.004 LAB4 (FIXED)';
+dt_max = 0.1;
+dt_min = 0.1;
+dt_out = 0.1;
+dt_diag = 10.;
+fin_tim = 140.0;      
+
+KP = 0.05;      
+KI = 0.005;     
+KD = 0.0;
+
+S_PK = 0.0;
+dP_val = 0.0;
+G_mass = 0.0;
+e = 0.0;
+integral = 0.0;
+e_prev = 0.0;
+u_pid = 1.0;   
+dP_target = 220000.0; 
+
+LAYOUT
+  BVOL_T1 - CH1/i;
+  CH1(1) - VAL1;
+  CH1(2) - VAL2;
+  CH1(3) - LR1;
+  CH1/o - BVOL_T2;
+END
+
+CALL BVOL_T1;
+CALL BVOL_T2;
+CALL CH1;
+CALL VAL1;
+CALL VAL2;
+CALL LR1;
+
+SET PRE_CALC;
+SET CALC;
+SET SCENARIO;
+OUT Y;
+END
+
+EVENT PRE_CALC
+  TYPE = 3;
+  dP_val = P.CH1(1) - P.CH1(2);
+END
+
+EVENT CALC
+  S_PK = S.VAL1;
+  G_mass = W.CH1(1,1);
+  dP_val = P.CH1(1) - P.CH1(2);
+  
+  ! Строгое включение ПИД на 60-й секунде
+  IF TAU > 60.0 THEN
+    
+    ! Безударный переход: в самый первый момент (60.0 < TAU <= 60.1) 
+    ! мы не накапливаем интеграл, чтобы ПИД не "выстрелил"
+    IF TAU <= 60.1 THEN
+      integral = 0.0;
+      e = 0.0; ! Искусственно обнуляем ошибку на первом шаге
+    ELSE
+      e = (dP_val - dP_target) / dP_target; 
+      integral = integral + e * dt_out;
+    ENDIF
+    
+    ! � асчет управляющего воздействия
+    u_pid = 1.0 + (KP * e + KI * integral);
+    
+    ! Ограничения
+    IF u_pid > 1.0 THEN u_pid = 1.0; ENDIF
+    IF u_pid < 0.0 THEN u_pid = 0.0; ENDIF
+    
+    S.VAL2 = u_pid;
+  ELSE
+    ! До 60 секунд ДК полностью открыт и не меняется
+    S.VAL2 = 1.0;
+    integral = 0.0; 
+    e = 0.0;
+  ENDIF
+END
+
+EVENT SCENARIO
+  TYPE = 0;
+  
+  ! Открытие ПК (VAL1) за 60 секунд, как в вашем исходном варианте
+  S.VAL1 = TAU / 60.0;
+  
+  IF S.VAL1 > 1.0 THEN 
+    S.VAL1 = 1.0; 
+  ENDIF
+  
+  CSI1.LR1 = 11.6;   
+END
+
+DATA BVOL_T1
+  P=5.5E6;
+  VOID=0.;
+  T=543.15,543.15;
+END
+
+DATA BVOL_T2
+  P=5.0E6;
+  VOID=0.;
+  T=543.15,543.15;
+END
+
+DATA CH1
+  N=3;
+  S(1:3)=0.01;
+  PR(1:3)=0.35;
+  DZ(1)=1.;
+  DZ(2)=1.;
+  DZ(3)=1.;
+  DH(1:3)=0.;
+  ROU(1:3)=1.E-6;
+  TYPE(1:3)=0;
+  P(1:3)=5.5E6;
+  T(1,1:3)=543.15;
+  T(2,1:3)=543.15;
+  VOID(1:3)=0.;
+END
+
+DATA VAL1
+  K = 3;
+  F(1:K,1) = 0.0, 0.5, 1.0;
+  F(1:K,2) = 0.0, 0.5, 1.0;
+  F(1:K,3) = 0.0, 0.5, 1.0;
+  CSI1 = 9.1827;  
+  CSI2 = 9.1827;
+  S = 1.0;
+  LS = 0.0, 1.0;
+END
+
+DATA VAL2
+  K = 3;
+  F(1:K,1) = 0.0, 0.5, 1.0;
+  F(1:K,2) = 0.0, 0.5, 1.0;
+  F(1:K,3) = 0.0, 0.5, 1.0;
+  CSI1 = 12.0;    
+  CSI2 = 12.0;
+  S = 1.0;
+  LS = 0.0, 1.0;
+END
+
+DATA LR1
+  CSI1 = 10.0;    
+  CSI2 = 10.0;
+END
+
+OUTPUT Y
+  WRITE S.VAL1, S.VAL2, G_mass, dP_val;
+END
