@@ -1,13 +1,13 @@
 BEGIN
-    IF TAU == 0 THEN GOTO A ENDIF
-    OUT RESULT.TXT;
+  IF TAU == 0 THEN GOTO A ENDIF;
+  OUT RESULT.TXT;
 A: END
 END
 
 OUTPUT RESULT.TXT
-    IF FIRST THEN
-        FIRST = 0;
-        WRITE1 'TAU', 'S.VAL1', 'S.VAL2', 'dP_val', 'G_mass';
-    ENDIF
-    WRITE1 TAU, S.VAL1, S.VAL2, dP_val, G_mass;
+  IF FIRST THEN
+    FIRST = 0;
+    WRITE1 'TAU  SVAL1  SVAL2  G_mass  dP_val';
+  ENDIF
+  WRITE S.VAL1, S.VAL2, _G, _delp;
 END

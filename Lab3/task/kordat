@@ -1,152 +1,191 @@
-restart = 0;
-title = 'VD.035.004 LAB4 (FIXED)';
-dt_max = 0.1;
-dt_min = 0.1;
+restart = 0; ! Задача VD.035.004 LAB4 (FINAL)
+title = 'VD.035.004 LAB4 (FINAL)';
+
+dt_max = 0.01;
 dt_out = 0.1;
-dt_diag = 10.;
-fin_tim = 140.0;      
+fin_tim = 140.0;
 
-KP = 0.05;      
-KI = 0.005;     
-KD = 0.0;
+! -------- Исходные данные --------
+p1 = 5.5e6;        ! давление на входе, Па
+p2 = 5.0e6;        ! давление на выходе, Па
+t1 = 378.15;       ! температура потока, K (105 C)
+dn = 0.05;         ! диаметр трубопровода, м
+pi = acos(-1.0);
+nch = 3;           ! число участков
+ltr = 3.0;         ! длина трубопровода, м
+dztr = ltr/nch;
+str = pi*dn*dn/4.0;
+prtr = pi*dn;
 
-S_PK = 0.0;
-dP_val = 0.0;
-G_mass = 0.0;
+! -------- Параметры задачи --------
+Kv_PK = 33.0;      ! Kv ПК
+Kv_DK = 20.0;      ! Kv ДК
+KGS = 7.0;         ! КГС местного сопротивления
+dP_target = 200000.0; ! 0.2 МПа
+
+! -------- Переменные --------
+_delp = 0.0;
+_v = 0.0;
+_G = 0.0;
 e = 0.0;
 integral = 0.0;
-e_prev = 0.0;
-u_pid = 1.0;   
-dP_target = 220000.0; 
+u_pid = 1.0;
+S_PK = 0.0;
+_t_open_DK = 0.0;
+_tau_prev = 0.0;
 
 LAYOUT
-  BVOL_T1 - CH1/i;
+  CH1/i - BVOL_T1;
   CH1(1) - VAL1;
   CH1(2) - VAL2;
   CH1(3) - LR1;
   CH1/o - BVOL_T2;
+  CONT1 - VAL2;
 END
 
-CALL BVOL_T1;
-CALL BVOL_T2;
-CALL CH1;
-CALL VAL1;
-CALL VAL2;
-CALL LR1;
+call bvol_t1;
+call ch1;
+call val1;
+call val2;
+call LR1;
+call bvol_t2;
+call cont1;
 
-SET PRE_CALC;
-SET CALC;
-SET SCENARIO;
-OUT Y;
+set pre_calc;
+set calc;
+set scenario;
+out A1;
+end
+
+DATA ch1
+  N = nch;
+  s(1:N) = str;
+  pr(1:N) = prtr;
+  dz(1:N) = dztr;
+  dh(1:N) = 0.0;
+  p(1:2) = p1;
+  p(3) = p2;
+  T(1,1:N) = t1;
+  T(2,1:N) = ws1p1(2,'p',p1,2);
+  void = 0.0;
 END
 
-EVENT PRE_CALC
-  TYPE = 3;
-  dP_val = P.CH1(1) - P.CH1(2);
+DATA bvol_t1
+  p = p1;
+  void = 0.0;
+  T(1) = t1;
+  T(2) = ws1p1(2,'p',p1,2);
 END
 
-EVENT CALC
-  S_PK = S.VAL1;
-  G_mass = W.CH1(1,1);
-  dP_val = P.CH1(1) - P.CH1(2);
-  
-  ! Строгое включение ПИД на 60-й секунде
-  IF TAU > 60.0 THEN
-    
-    ! Безударный переход: в самый первый момент (60.0 < TAU <= 60.1) 
-    ! мы не накапливаем интеграл, чтобы ПИД не "выстрелил"
-    IF TAU <= 60.1 THEN
-      integral = 0.0;
-      e = 0.0; ! Искусственно обнуляем ошибку на первом шаге
-    ELSE
-      e = (dP_val - dP_target) / dP_target; 
-      integral = integral + e * dt_out;
-    ENDIF
-    
-    ! � асчет управляющего воздействия
-    u_pid = 1.0 + (KP * e + KI * integral);
-    
-    ! Ограничения
-    IF u_pid > 1.0 THEN u_pid = 1.0; ENDIF
-    IF u_pid < 0.0 THEN u_pid = 0.0; ENDIF
-    
-    S.VAL2 = u_pid;
-  ELSE
-    ! До 60 секунд ДК полностью открыт и не меняется
-    S.VAL2 = 1.0;
-    integral = 0.0; 
-    e = 0.0;
-  ENDIF
+DATA bvol_t2
+  p = p2;
+  void = 0.0;
+  T(1) = t1;
+  T(2) = ws1p1(2,'p',p2,2);
 END
 
-EVENT SCENARIO
-  TYPE = 0;
-  
-  ! Открытие ПК (VAL1) за 60 секунд, как в вашем исходном варианте
-  S.VAL1 = TAU / 60.0;
-  
-  IF S.VAL1 > 1.0 THEN 
-    S.VAL1 = 1.0; 
-  ENDIF
-  
-  CSI1.LR1 = 11.6;   
-END
-
-DATA BVOL_T1
-  P=5.5E6;
-  VOID=0.;
-  T=543.15,543.15;
-END
-
-DATA BVOL_T2
-  P=5.0E6;
-  VOID=0.;
-  T=543.15,543.15;
-END
-
-DATA CH1
-  N=3;
-  S(1:3)=0.01;
-  PR(1:3)=0.35;
-  DZ(1)=1.;
-  DZ(2)=1.;
-  DZ(3)=1.;
-  DH(1:3)=0.;
-  ROU(1:3)=1.E-6;
-  TYPE(1:3)=0;
-  P(1:3)=5.5E6;
-  T(1,1:3)=543.15;
-  T(2,1:3)=543.15;
-  VOID(1:3)=0.;
-END
-
-DATA VAL1
+! ПК — линейная характеристика, Kv = 33
+DATA val1
   K = 3;
   F(1:K,1) = 0.0, 0.5, 1.0;
   F(1:K,2) = 0.0, 0.5, 1.0;
   F(1:K,3) = 0.0, 0.5, 1.0;
-  CSI1 = 9.1827;  
-  CSI2 = 9.1827;
+  CSI1 = 33.0;
+  CSI2 = 33.0;
   S = 1.0;
   LS = 0.0, 1.0;
 END
 
-DATA VAL2
+! ДК — линейная характеристика, Kv = 20
+DATA val2
   K = 3;
   F(1:K,1) = 0.0, 0.5, 1.0;
   F(1:K,2) = 0.0, 0.5, 1.0;
   F(1:K,3) = 0.0, 0.5, 1.0;
-  CSI1 = 12.0;    
-  CSI2 = 12.0;
+  CSI1 = 20.0;
+  CSI2 = 20.0;
   S = 1.0;
   LS = 0.0, 1.0;
 END
 
 DATA LR1
-  CSI1 = 10.0;    
-  CSI2 = 10.0;
+  CSI1 = 7.0;
+  CSI2 = 7.0;
 END
 
-OUTPUT Y
-  WRITE S.VAL1, S.VAL2, G_mass, dP_val;
+DATA cont1
+  N = 1;
+  k = 5;
+  Y(1) = $_delp;
+  YZ(1) = dP_target;
+  VZX(1:K,1) = -1000.0,-500.0,0.0,500.0,1000.0;
+  VZX(1:K,2) = -0.4,-0.4,0.0,0.4,0.4;
+END
+
+EVENT pre_calc
+  TYPE = 3;
+  _delp = P.CH1(1) - P.CH1(2);
+END
+
+EVENT scenario
+  TYPE = 0;
+
+  ! ПК открывается линейно 0..100% за 60 с
+  ! но не быстрее 5 %/с
+  S_PK = TAU / 60.0;
+  IF S_PK > 1.0 THEN S_PK = 1.0; ENDIF
+  IF S_PK < 0.0 THEN S_PK = 0.0; ENDIF
+  S.VAL1 = S_PK;
+
+  ! КГС = 7
+  CSI1.LR1 = KGS;
+END
+
+EVENT calc
+  S_PK = S.VAL1;
+  _G = W.CH1(1,1);
+  _delp = P.CH1(1) - P.CH1(2);
+
+  ! Ограничение скорости изменения ПК: 5 %/с
+  IF (TAU - _tau_prev) > 0.0 THEN
+    IF (S.VAL1 - S.VAL1) > 0.05*(TAU - _tau_prev) THEN
+      S.VAL1 = S.VAL1 + 0.05*(TAU - _tau_prev);
+    ENDIF
+  ENDIF
+  _tau_prev = TAU;
+
+  ! ПИД по перепаду на ПК
+  IF TAU > 60.0 THEN
+    IF TAU <= 60.1 THEN
+      integral = 0.0;
+      e = 0.0;
+    ELSE
+      e = (_delp - dP_target) / dP_target;
+      integral = integral + e * dt_out;
+    ENDIF
+
+    ! e > 0 => перепад больше уставки => ДК закрывается
+    u_pid = 1.0 - (0.01*e + 0.0005*integral);
+
+    IF u_pid > 1.0 THEN u_pid = 1.0; ENDIF
+    IF u_pid < 0.0 THEN u_pid = 0.0; ENDIF
+
+    ! Мин. время открытия ДК 2 с: не быстрее 1/2 = 0.5 1/с
+    IF (TAU - _t_open_DK) > 0.0 THEN
+      IF (S.VAL2 - u_pid) > 0.5*(TAU - _t_open_DK) THEN
+        u_pid = S.VAL2 - 0.5*(TAU - _t_open_DK);
+      ENDIF
+    ENDIF
+    _t_open_DK = TAU;
+
+    S.VAL2 = u_pid;
+  ELSE
+    S.VAL2 = 1.0;
+    integral = 0.0;
+    e = 0.0;
+  ENDIF
+END
+
+OUTPUT A1
+  WRITE S.VAL1, S.VAL2, _G, _delp;
 END

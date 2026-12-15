@@ -1,0 +1,29 @@
+ 00001 BEGIN
+ 00002   IF TAU == 0 THEN GOTO A ENDIF;
+ 00003   OUT RESULT.TXT;
+ 00004 A: END
+ 00005 END
+ --------------------
+ 00001 BEGIN
+ 00002   IF TAU == 0 THEN GOTO A ENDIF;
+ 00003   OUT RESULT.TXT;
+ 00004 A: END
+ --------------------
+ 00005 END
+ 00006 
+ 00007 OUTPUT RESULT.TXT
+ 00008   IF FIRST THEN
+ 00009     FIRST = 0;
+ 00010     WRITE1 'TAU  SVAL1  SVAL2  G_mass  dP_val';
+ 00011   ENDIF
+ 00012   WRITE S.VAL1, S.VAL2, _G, _delp;
+ 00013 END
+  
+ %inf- MAIN proc. Initial value of LOCAL_ERR is 1.000000000E-04
+ %inf- MAIN proc. Initial value of FORMAT is 10
+  
+ Usage of space: Variables (<korres>), Descriptors, Procedures
+ Used   space:           0.01%            0.30%        0.46% 
+  
+  
+ Used space for variables   0.00%

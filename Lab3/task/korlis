@@ -1,0 +1,320 @@
+ 00001 restart = 0; ! Задача VD.035.004 LAB4 (FINAL)
+ 00002 title = 'VD.035.004 LAB4 (FINAL)';
+ 00003 
+ 00004 dt_max = 0.01;
+ 00005 dt_out = 0.1;
+ 00006 fin_tim = 140.0;
+ 00007 
+ 00008 ! -------- Исходные данные --------
+ 00009 p1 = 5.5e6;        ! давление на входе, Па
+ 00010 p2 = 5.0e6;        ! давление на выходе, Па
+ 00011 t1 = 378.15;       ! температура потока, K (105 C)
+ 00012 dn = 0.05;         ! диаметр трубопровода, м
+ 00013 pi = acos(-1.0);
+ 00014 nch = 3;           ! число участков
+ 00015 ltr = 3.0;         ! длина трубопровода, м
+ 00016 dztr = ltr/nch;
+ 00017 str = pi*dn*dn/4.0;
+ 00018 prtr = pi*dn;
+ 00019 
+ 00020 ! -------- Параметры задачи --------
+ 00021 Kv_PK = 33.0;      ! Kv ПК
+ 00022 Kv_DK = 20.0;      ! Kv ДК
+ 00023 KGS = 7.0;         ! КГС местного сопротивления
+ 00024 dP_target = 200000.0; ! 0.2 МПа
+ 00025 
+ 00026 ! -------- Переменные --------
+ 00027 _delp = 0.0;
+ 00028 _v = 0.0;
+ 00029 _G = 0.0;
+ 00030 e = 0.0;
+ 00031 integral = 0.0;
+ 00032 u_pid = 1.0;
+ 00033 S_PK = 0.0;
+ 00034 _t_open_DK = 0.0;
+ 00035 _tau_prev = 0.0;
+ 00036 
+ 00037 LAYOUT
+ 00038   CH1/i - BVOL_T1;
+ 00039   CH1(1) - VAL1;
+ 00040   CH1(2) - VAL2;
+ 00041   CH1(3) - LR1;
+ 00042   CH1/o - BVOL_T2;
+ 00043   CONT1 - VAL2;
+ 00044 END
+ 00045 
+ 00046 call bvol_t1;
+ 00047 call ch1;
+ 00048 call val1;
+ 00049 call val2;
+ 00050 call LR1;
+ 00051 call bvol_t2;
+ 00052 call cont1;
+ 00053 
+ 00054 set pre_calc;
+ 00055 set calc;
+ 00056 set scenario;
+ 00057 out A1;
+ 00058 end
+ 00059 
+ 00060 DATA ch1
+ 00061   N = nch;
+ 00062   s(1:N) = str;
+ 00063   pr(1:N) = prtr;
+ 00064   dz(1:N) = dztr;
+ 00065   dh(1:N) = 0.0;
+ 00066   p(1:2) = p1;
+ 00067   p(3) = p2;
+ 00068   T(1,1:N) = t1;
+ 00069   T(2,1:N) = ws1p1(2,'p',p1,2);
+ 00070   void = 0.0;
+ 00071 END
+ 00072 
+ 00073 DATA bvol_t1
+ 00074   p = p1;
+ 00075   void = 0.0;
+ 00076   T(1) = t1;
+ 00077   T(2) = ws1p1(2,'p',p1,2);
+ 00078 END
+ 00079 
+ 00080 DATA bvol_t2
+ 00081   p = p2;
+ 00082   void = 0.0;
+ 00083   T(1) = t1;
+ 00084   T(2) = ws1p1(2,'p',p2,2);
+ 00085 END
+ 00086 
+ 00087 ! ПК — линейная характеристика, Kv = 33
+ 00088 DATA val1
+ 00089   K = 3;
+ 00090   F(1:K,1) = 0.0, 0.5, 1.0;
+ 00091   F(1:K,2) = 0.0, 0.5, 1.0;
+ 00092   F(1:K,3) = 0.0, 0.5, 1.0;
+ 00093   CSI1 = 33.0;
+ 00094   CSI2 = 33.0;
+ 00095   S = 1.0;
+ 00096   LS = 0.0, 1.0;
+ 00097 END
+ 00098 
+ 00099 ! ДК — линейная характеристика, Kv = 20
+ 00100 DATA val2
+ 00101   K = 3;
+ 00102   F(1:K,1) = 0.0, 0.5, 1.0;
+ 00103   F(1:K,2) = 0.0, 0.5, 1.0;
+ 00104   F(1:K,3) = 0.0, 0.5, 1.0;
+ 00105   CSI1 = 20.0;
+ 00106   CSI2 = 20.0;
+ 00107   S = 1.0;
+ 00108   LS = 0.0, 1.0;
+ 00109 END
+ 00110 
+ 00111 DATA LR1
+ 00112   CSI1 = 7.0;
+ 00113   CSI2 = 7.0;
+ 00114 END
+ 00115 
+ 00116 DATA cont1
+ 00117   N = 1;
+ 00118   k = 5;
+ 00119   Y(1) = $_delp;
+ 00120   YZ(1) = dP_target;
+ 00121   VZX(1:K,1) = -1000.0,-500.0,0.0,500.0,1000.0;
+ 00122   VZX(1:K,2) = -0.4,-0.4,0.0,0.4,0.4;
+ 00123 END
+ 00124 
+ 00125 EVENT pre_calc
+ 00126   TYPE = 3;
+ 00127   _delp = P.CH1(1) - P.CH1(2);
+ 00128 END
+ 00129 
+ 00130 EVENT scenario
+ 00131   TYPE = 0;
+ 00132 
+ 00133   ! ПК открывается линейно 0..100% за 60 с
+ 00134   ! но не быстрее 5 %/с
+ 00135   S_PK = TAU / 60.0;
+ 00136   IF S_PK > 1.0 THEN S_PK = 1.0; ENDIF
+ 00137   IF S_PK < 0.0 THEN S_PK = 0.0; ENDIF
+ 00138   S.VAL1 = S_PK;
+ 00139 
+ 00140   ! КГС = 7
+ 00141   CSI1.LR1 = KGS;
+ 00142 END
+ 00143 
+ 00144 EVENT calc
+ 00145   S_PK = S.VAL1;
+ 00146   _G = W.CH1(1,1);
+ 00147   _delp = P.CH1(1) - P.CH1(2);
+ 00148 
+ 00149 
+   ! Ограничение скорости изменения ПК: 5 %/с
+ 00150   IF (TAU - _tau_prev) > 0.0 THEN
+ 00151     IF (S.VAL1 - S.VAL1) > 0.05*(TAU - _tau_prev) THEN
+ 00152       S.VAL1 = S.VAL1 + 0.05*(TAU - _tau_prev);
+ 00153     ENDIF
+ 00154   ENDIF
+ 00155   _tau_prev = TAU;
+ 00156 
+ 00157   ! ПИД по перепаду на ПК
+ 00158   IF TAU > 60.0 THEN
+ 00159     IF TAU <= 60.1 THEN
+ 00160       integral = 0.0;
+ 00161       e = 0.0;
+ 00162     ELSE
+ 00163       e = (_delp - dP_target) / dP_target;
+ 00164       integral = integral + e * dt_out;
+ 00165     ENDIF
+ 00166 
+ 00167 
+     ! e > 0 => перепад больше уставки => ДК закрыв�
+ �
+ 00168     u_pid = 1.0 - (0.01*e + 0.0005*integral);
+ 00169 
+ 00170     IF u_pid > 1.0 THEN u_pid = 1.0; ENDIF
+ 00171     IF u_pid < 0.0 THEN u_pid = 0.0; ENDIF
+ 00172 
+ 00173 
+     ! Мин. время открытия ДК 2 с: не быстрее 1/2 = 
+ 0
+ 00174     IF (TAU - _t_open_DK) > 0.0 THEN
+ 00175       IF (S.VAL2 - u_pid) > 0.5*(TAU - _t_open_DK) THEN
+ 00176         u_pid = S.VAL2 - 0.5*(TAU - _t_open_DK);
+ 00177       ENDIF
+ 00178     ENDIF
+ 00179     _t_open_DK = TAU;
+ 00180 
+ 00181     S.VAL2 = u_pid;
+ 00182   ELSE
+ 00183     S.VAL2 = 1.0;
+ 00184     integral = 0.0;
+ 00185     e = 0.0;
+ 00186   ENDIF
+ 00187 END
+ 00188 
+ 00189 OUTPUT A1
+ 00190   WRITE S.VAL1, S.VAL2, _G, _delp;
+ 00191 END
+  
+ %inf- DATA BVOL_T1 Default value of XB.BVOL_T1 = 0.000000000E+00
+ %inf- DATA BVOL_T1 Default value of XNG.BVOL_T1 = 0.000000000E+00
+ %inf- DATA BVOL_T1 Default value of XNF.BVOL_T1 = 0.000000000E+00
+ %inf- DATA CH1 Default value of ROU.CH1 = 1.000000000E-06
+ %inf- DATA CH1 Default value of TYPE.CH1 = 0
+ %inf- DATA CH1 Default value of XB.CH1 = 0.000000000E+00
+ %inf- DATA CH1 Default value of MBW.CH1 = 0.000000000E+00
+ %inf- DATA CH1 Default value of SRE.CH1 = 1.000000000E+00
+ %inf- DATA CH1 Default value of AOUAS.CH1 = 1.000000000E+00
+ %inf- DATA CH1 Default value of NE.CH1 = 1
+ %inf- DATA CH1 Default value of XNG.CH1 = 0.000000000E+00
+ %inf- DATA CH1 Default value of XNF.CH1 = 0.000000000E+00
+ %inf- DATA CH1 Default value of JIN.CH1 = 5.000000000E-01
+ %inf- DATA CH1 Default value of JOU.CH1 = 5.000000000E-01
+ %inf- DATA CH1 Default value of PROC.CH1 = 0
+ %inf- DATA LR1 Default value of DHOLE.LR1 = 0.000000000E+00
+ %inf- DATA LR1 Default value of SHOLE.LR1 = 0.000000000E+00
+ %inf- DATA BVOL_T2 Default value of XB.BVOL_T2 = 0.000000000E+00
+ %inf- DATA BVOL_T2 Default value of XNG.BVOL_T2 = 0.000000000E+00
+ %inf- DATA BVOL_T2 Default value of XNF.BVOL_T2 = 0.000000000E+00
+ %inf- DATA CONT1 Default value of ON.CONT1 = 1
+ %inf- DATA CONT1 Default value of DS.CONT1 = 0.000000000E+00
+ %inf- DATA CONT1 Default value of TSX.CONT1 = 0.000000000E+00
+ %inf- DATA CONT1 Default value of KP.CONT1 = 1.000000000E+00
+ %inf- DATA CONT1 Default value of KI.CONT1 = 0.000000000E+00
+ %inf- DATA CONT1 Default value of KD.CONT1 = 0.000000000E+00
+ %inf- DATA CONT1 Default value of LY.CONT1 = 0.000000000E+00
+ %inf- DATA CONT1 Default value of LYZ.CONT1 = 0.000000000E+00
+ %inf- DATA CONT1 Default value of LDY.CONT1 = 0.000000000E+00
+ %inf- DATA CONT1 Default value of LXP.CONT1 = 0.000000000E+00
+ %inf- DATA CONT1 Default value of LXI.CONT1 = 0.000000000E+00
+ %inf- DATA CONT1 Default value of LXD.CONT1 = 0.000000000E+00
+ %inf- DATA CONT1 Default value of LXJ.CONT1 = 0.000000000E+00
+ %inf- DATA CONT1 Default value of LSX.CONT1 = 0.000000000E+00
+ %inf- MAIN proc. Default value of DT_SAV is 0.000000000E+00
+ %inf- MAIN proc. Default value of APPEND_SAV is 1
+ %inf- MAIN proc. Default value of LOCAL_ERR is 1.000000000E-04
+ %inf- MAIN proc. Default value of APPEND_RES is 1
+ %inf- MAIN proc. Default value of DT_DIAG is 0.000000000E+00
+  
+ %inf- List of parameters that will be written into <korres>
+ S.VAL1 S.VAL2 _G _DELP
+  
+ %inf- NGAS = "H2O"
+  
+ %inf- List of EVENTs that will be processed at run time
+ PRE_CALC CALC SCENARIO
+  
+  
+ Usage of space: Keys, Descriptors, Notkeys, Events, Output, Layout
+ Used   space:   0.13%    1.57%     12.80%   56.50%   0.50%   5.70%
+  
+ %inf- Total number of elements in scheme is 7:
+         CH         - 1 ( 3 volumes )
+         BVOL_T     - 2
+         LR         - 1
+         VAL        - 2
+         CONT       - 1
+       CH+COL cells - 3
+  
+  
+ %inf- WS properties type: non-spline
+  
+ Usage of space for Keys with integer work arrays:   0.13%
+ Usage of space for Keys with real work arrays:      0.14%
+ %inf- Number of single volumes  : 3
+ %inf-                  in  CHs  : 3
+ %inf-                  in COLs  : 0
+ %inf- Number of single junctions: 4
+ %inf- NOPT:  1 0 0 0 1  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0
+ %inf- S2-saving full. Length = 1242
+  
+ +++++++++ Starting time
+ %inf- Problem time = 1.003861953E+00 Step = 1.000000000E-02
+ ----- No divisions of DT occured in CH-s because of "Cour > C_max"
+ ----- No divisions of DT occured in CH-s because of "DisM > D_max"
+ ----- No divisions of DT occured in CH-s because of "DEnt > DE_max"
+ CH1       : nP=1.000000000E+00 nMEPV=1.000000000E+00 kDTM=0.000000000E+00
+ ----- No divisions of DT occured in CH-s because of "DVel > DV_max"
+ %inf- Elements that forbid the increase of step
+ CH1       : nP=6.000000000E+00 nMEPVC=6.000000000E+00
+ %inf- Gen_aSt = 1.000000000E-02 N_lim = 0.000000000E+00 eS= 1.000000000E-02
+ %inf- Interval 0.000000000E+00:1.003861953E+00 Av.step =    8.095660912E-03
+       N of accepted steps 1.240000000E+02 Eff_average_step= 9.961529042E-05
+       Other:kBvg=0.000000000E+00 kTiWd=0.000000000E+00 k2g=0.000000000E+00
+             kHCS=0.000000000E+00 kCour=0.000000000E+00 Sum=0.000000000E+00
+       N_rej_step_by_MEPV = 1.000000000E+00 N_rej_steps = 1.000000000E+00
+ %inf- Escaped(+)/entered(-) mass: Ms = 8.539906110E-04
+       Initial mass (at TAU=0)   : M0 = 5.637155627E+00
+       Current mass (current TAU): Mc = 5.636301632E+00
+       (Mc + Ms - M0) / M0 = -6.833053070E-10
+       (Mc + Ms - M0) / Mc = -6.834088392E-10
+ %inf- Escaped(+)/entered(-) enthalpy: Hs = 2.266349252E+03
+       Initial enthalpy (at TAU=0)   : H0 = 2.503054753E+06
+       Current enthalpy (current TAU): Hc = 2.500788402E+06
+       (Hc + Hs - H0) / H0 = -8.760841302E-10
+       (Hc + Hs - H0) / Hc = -8.768780856E-10
+ --------- Starting time
+  
+  
+ %inf- Problem time = 1.400038620E+02 Step = 1.000000000E-02
+ ----- No divisions of DT occured in CH-s because of "Cour > C_max"
+ ----- No divisions of DT occured in CH-s because of "DisM > D_max"
+ ----- No divisions of DT occured in CH-s because of "DEnt > DE_max"
+ ----- No divisions of DT occured in CH-s because of "D_Pr > DP_max"
+ ----- No divisions of DT occured in CH-s because of "DVel > DV_max"
+ %inf- Gen_aSt = 1.000000000E-02 N_lim = 0.000000000E+00 eS= 1.000000000E-02
+ %inf- Interval 1.003861953E+00:1.400038620E+02 Av.step =    9.999280627E-03
+       N of accepted steps 1.390100000E+04 Eff_average_step= 1.000071942E-02
+       Other:kBvg=0.000000000E+00 kTiWd=0.000000000E+00 k2g=0.000000000E+00
+             kHCS=0.000000000E+00 kCour=0.000000000E+00 Sum=0.000000000E+00
+       N_rej_step_by_MEPV = 0.000000000E+00 N_rej_steps = 0.000000000E+00
+ %inf- Escaped(+)/entered(-) mass: Ms = 1.284352028E-03
+       Initial mass (at TAU=0)   : M0 = 5.637155627E+00
+       Current mass (current TAU): Mc = 5.635871275E+00
+       (Mc + Ms - M0) / M0 = 3.518267975E-13
+       (Mc + Ms - M0) / Mc = 3.519069749E-13
+ %inf- Escaped(+)/entered(-) enthalpy: Hs = -1.730668062E+03
+       Initial enthalpy (at TAU=0)   : H0 = 2.503054753E+06
+       Current enthalpy (current TAU): Hc = 2.504785421E+06
+       (Hc + Hs - H0) / H0 = -2.019816997E-10
+       (Hc + Hs - H0) / Hc = -2.018421416E-10
+ %inf- KORSAR terminated: TAU >= FIN_TIM
